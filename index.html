@@ -3757,7 +3757,7 @@ Before the science and regulation, remember three decisions BAE LAB made at the 
     var w=document.documentElement.clientWidth,ht=window.innerHeight;
     if(w<1216){m.style.zoom=user;m.style.setProperty('--vp',ht/user+'px');return;}
     document.body.style.minWidth='0';document.getElementById('top').style.minWidth='0';
-    var z=Math.min(w/1500,Math.max(.84,ht/660)); /* 본문 1200px = 화면 폭의 80% (좌우 10% 여백) */
+    var z=Math.min(w*0.70/1200,Math.max(.84,ht/660)); /* 본문 1200px = 화면 폭의 70% (좌우 15% 여백) */
     z=Math.floor(z*user*1000)/1000;
     m.style.zoom=z;m.style.setProperty('--vp',ht/z+'px');m.style.setProperty('--hd',100/z+'px');
   }
