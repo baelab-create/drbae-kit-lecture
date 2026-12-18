@@ -1007,6 +1007,26 @@ details.script .sc-pop:hover{background:var(--slate)}
  body.present .vs-item[open]>summary .g,body.present .vs-item[open]>summary .g30{display:none}
 }
 </style>
+<style id="kit-pencil-style">
+#kit-laser{position:fixed;top:0;left:0;pointer-events:none;z-index:10005;display:block}
+#kit-laser[hidden]{display:none}
+#kit-pen-switch{position:fixed;z-index:103;top:60px;right:0;width:132px;height:44px;
+ display:flex;align-items:center;justify-content:center;gap:7px;border:solid var(--hair);border-width:0 0 1px 1px;
+ color:var(--navy);background:var(--card);font:700 13px/1 -apple-system,sans-serif;cursor:pointer;white-space:nowrap;
+ touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#kit-pen-switch::before{content:"";width:10px;height:10px;border-radius:50%;background:#a3a7ae}
+#kit-pen-switch[aria-pressed=true]::before{background:#f52232;box-shadow:0 0 0 3px #fde2e3}
+#kit-pen-switch span{font-weight:500;font-size:12px;color:var(--slate)}
+body.present #kit-pen-switch{top:0}
+body.has-pen #qrail{right:132px;height:44px;align-items:center;padding-inline:8px}
+body.has-pen #qrail a{padding:11px 12px}
+body.has-pen #top{min-width:0;gap:10px;padding-inline:16px}
+body.has-pen #top button{min-height:40px}
+body.has-pen #top .t{min-width:0}
+body.has-pen.present #prog{top:0}
+body.pen-contact,body.pen-contact *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media print{#kit-laser,#kit-pen-switch{display:none!important}}
+</style>
 </head>
 <body>
 <div id="top">
@@ -3012,9 +3032,10 @@ Before the science and regulation, remember three decisions BAE LAB made at the 
   var m=document.querySelector('main'),user=1,dpr=0,ow=0;
   function fit(){
     var w=document.documentElement.clientWidth,ht=window.innerHeight;
-    if(w<1216){m.style.zoom=user;m.style.setProperty('--vp',ht/user+'px');return;}
+    var portraitTablet=(navigator.maxTouchPoints>0 || matchMedia("(any-pointer: coarse)").matches) && w>=768 && w<1216;
+    if(w<1216&&!portraitTablet){m.style.zoom=user;m.style.setProperty('--vp',ht/user+'px');return;}
     document.body.style.minWidth='0';document.getElementById('top').style.minWidth='0';
-    var z=Math.min(w*0.70/1200,Math.max(.84,ht/660)); /* 본문 1200px = 화면 폭의 70% (좌우 15% 여백) */
+    var z=portraitTablet?w*.96/1280:Math.min(w*0.70/1200,Math.max(.84,ht/660)); /* 본문 1200px = 화면 폭의 70% (좌우 15% 여백) */
     z=Math.floor(z*user*1000)/1000;
     m.style.zoom=z;m.style.setProperty('--vp',ht/z+'px');m.style.setProperty('--hd',100/z+'px');
   }
@@ -3324,7 +3345,7 @@ apply(); openHash(); upd(); markToc();
    문서 버전 — 여기 두 줄만 고치면 상단 빨간 배너 · 헤더 칩 · 브라우저 탭 제목이
    모두 자동으로 바뀝니다. 다른 곳은 손대지 마십시오.
    ===================================================================== */
-var DOC_VERSION = 3;                 // ← 개정할 때마다 이 숫자만 올리십시오
+var DOC_VERSION = 4;                 // ← 개정할 때마다 이 숫자만 올리십시오
 var DOC_DATE    = '2026-12-18';       // ← 개정일
 /* ===================================================================== */
 (function(){
@@ -3600,6 +3621,212 @@ var DOC_DATE    = '2026-12-18';       // ← 개정일
     if(e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='s'||e.key==='S')open();
   });
+})();
+</script>
+<script id="kit-pencil">
+/* Keep the overlay outside the zoomed main element. Only a pen in contact draws. */
+(function(){
+  const tablet = navigator.maxTouchPoints>0 || matchMedia('(any-pointer: coarse)').matches;
+  if(!tablet)return;
+  // WebKit sends the emulated click on tapped images when a local click
+  // listener is present. The shared lightbox still handles the bubbling event.
+  const tapTarget=()=>{};
+  document.querySelectorAll('main img.zoomable, main .ph-img').forEach(im=>im.addEventListener('click',tapTarget));
+  const toggle=document.createElement('button');
+  toggle.type='button';
+  toggle.id='kit-pen-switch';
+  toggle.title='손가락으로 스크롤하고 펜촉으로 화면을 짚어 보세요.';
+  toggle.setAttribute('aria-label','펜 레이저');
+  const canvas=document.createElement('canvas');
+  canvas.id='kit-laser';
+  canvas.hidden=true;
+  canvas.setAttribute('aria-hidden','true');
+  document.body.append(toggle,canvas);
+  document.body.classList.add('has-pen');
+  const ctx=canvas.getContext('2d');
+  const lifetime=1200, key='kit-lecture:pen-laser';
+  let enabled=true, active=null, strokes=[], raf=0, ratio=1, lastPen=null;
+  try{enabled=localStorage.getItem(key)!=='off'}catch(_){}
+  function sync(){
+    toggle.setAttribute('aria-pressed',String(enabled));
+    toggle.innerHTML='펜 레이저 <span>'+(enabled?'켜짐':'꺼짐')+'</span>';
+  }
+  sync();
+  toggle.addEventListener('click',()=>{
+    enabled=!enabled;
+    clear();
+    sync();
+    try{localStorage.setItem(key,enabled?'on':'off')}catch(_){}
+  });
+  function clear(){
+    cancelAnimationFrame(raf);
+    raf=0;
+    active=null;
+    lastPen=null;
+    strokes=[];
+    canvas.hidden=true;
+    document.body.classList.remove('pen-contact');
+  }
+  function prepare(){
+    const w=innerWidth,h=innerHeight;
+    ratio=Math.min(2,window.devicePixelRatio||1,Math.sqrt(5000000/(w*h)));
+    const width=Math.round(w*ratio),height=Math.round(h*ratio);
+    if(canvas.width!==width||canvas.height!==height){
+      canvas.width=width;canvas.height=height;
+    }
+    canvas.style.width=w+'px';canvas.style.height=h+'px';
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    ctx.lineCap=ctx.lineJoin='round';
+  }
+  function schedule(){if(!raf)raf=requestAnimationFrame(paint)}
+  function add(p){
+    const now=performance.now(), pts=active.points, prev=pts[pts.length-1];
+    const point={x:p.clientX,y:p.clientY,t:now};
+    lastPen={x:point.x,y:point.y,t:now};
+    if(prev){
+      const dist=Math.hypot(point.x-prev.x,point.y-prev.y);
+      if(dist<0.35)return;
+      // A stationary hold should not age the start of the next movement.
+      if(now-prev.t>65)pts.push({x:prev.x,y:prev.y,t:now-16});
+    }
+    pts.push(point);
+    schedule();
+  }
+  function begin(p,pointer,touch){
+    if(active)end();
+    if(canvas.hidden)prepare();
+    active={pointer,touch,points:[],lifted:0};
+    strokes.push(active);
+    document.body.classList.add('pen-contact');
+    add(p);
+  }
+  function end(){
+    if(!active)return;
+    const now=performance.now();
+    active.lifted=now;
+    if(lastPen)lastPen.t=now;
+    active=null;
+    document.body.classList.remove('pen-contact');
+    schedule();
+  }
+  // Nested, continuous strokes approximate a soft brush in WebKit without
+  // Canvas filters. Older samples receive only the broad, translucent layers.
+  function trace(pts,now){
+    let i=1;
+    function layer(age,width,opacity,color){
+      const cutoff=now-age*lifetime;
+      while(i<pts.length && pts[i].t<cutoff)i++;
+      if(i===pts.length)return;
+      const a=pts[i-1],b=pts[i];
+      const k=Math.max(0,(cutoff-a.t)/Math.max(.01,b.t-a.t));
+      ctx.beginPath();
+      ctx.moveTo(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k);
+      for(let j=i;j<pts.length;j++)ctx.lineTo(pts[j].x,pts[j].y);
+      ctx.lineWidth=width;
+      ctx.globalAlpha=opacity;
+      ctx.strokeStyle=color;
+      ctx.stroke();
+    }
+    for(let n=0;n<40;n++){
+      const v=n/39;
+      layer(1-.89*v, 3.7+24*Math.pow(1-v,3.5),.006+.176*Math.pow(v,1.85),'#ff0719');
+    }
+    layer(.11,2.2,.28,'#ff9581');
+    layer(.06,1.5,.36,'#ffd5b8');
+  }
+  function paint(){
+    raf=0;
+    const now=performance.now();
+    ctx.clearRect(0,0,canvas.width/ratio,canvas.height/ratio);
+    let moving=false;
+    strokes=strokes.filter(s=>{
+      const pts=s.points;
+      while(pts.length>1&&now-pts[1].t>=lifetime)pts.shift();
+      if(s.lifted && now-s.lifted>=200 && pts.length===1)return false;
+      if(pts.length>1){trace(pts,now);moving=true}
+      return true;
+    });
+    for(const s of strokes){
+      const p=s.points[s.points.length-1],opacity=s.lifted?Math.max(0,1-(now-s.lifted)/200):1;
+      if(!opacity)continue;
+      ctx.globalAlpha=opacity;
+      const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,21);
+      glow.addColorStop(0,'#fff');
+      glow.addColorStop(.08,'#ffebe1');
+      glow.addColorStop(.17,'#ff1424');
+      glow.addColorStop(.32,'#ed0016');
+      glow.addColorStop(.37,'rgba(255,20,30,.5)');
+      glow.addColorStop(.65,'rgba(255,0,12,.16)');
+      glow.addColorStop(1,'rgba(255,0,12,0)');
+      ctx.fillStyle=glow;
+      ctx.fillRect(p.x-21,p.y-21,42,42);
+      if(s.lifted)moving=true;
+    }
+    ctx.globalAlpha=1;
+    canvas.hidden=!strokes.length;
+    if(moving)schedule();
+  }
+  const capture={capture:true,passive:false};
+  function stop(e){
+    if(e.cancelable)e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  window.addEventListener('pointerdown',e=>{
+    if(!enabled||toggle.contains(e.target))return;
+    if(e.pointerType!=='pen'){if(e.pointerType==='touch')lastPen=null;return}
+    stop(e);
+    if(active && active.touch!=null && active.pointer==null){active.pointer=e.pointerId;return}
+    begin(e,e.pointerId,null);
+  },capture);
+  window.addEventListener('pointermove',e=>{
+    if(!active||e.pointerId!==active.pointer||e.pointerType!=='pen')return;
+    stop(e);
+    if(active.touch!=null)return;
+    const samples=e.getCoalescedEvents?e.getCoalescedEvents():[];
+    for(const point of samples)add(point);
+    add(e);
+  },capture);
+  function pointerEnd(e){
+    if(!active||e.pointerId!==active.pointer||e.pointerType!=='pen')return;
+    stop(e);
+    if(active.touch==null)end();
+  }
+  window.addEventListener('pointerup',pointerEnd,capture);
+  window.addEventListener('pointercancel',pointerEnd,capture);
+  // Safari can fire both event families. Cancel the stylus touch, never a
+  // finger gesture. Native pan/zoom stays enabled even when the pen is on.
+  window.addEventListener('touchstart',e=>{
+    if(!enabled||toggle.contains(e.target))return;
+    const changed=Array.from(e.changedTouches);
+    const stylus=changed.find(t=>t.touchType==='stylus');
+    const paired=active&&active.pointer!=null&&active.touch==null&&lastPen &&
+      changed.find(t=>!t.touchType && Math.hypot(t.clientX-lastPen.x,t.clientY-lastPen.y)<5);
+    const t=stylus||paired;
+    if(!t){lastPen=null;return}
+    stop(e);
+    if(active&&active.pointer!=null&&active.touch==null)active.touch=t.identifier;
+    else begin(t,null,t.identifier);
+  },capture);
+  function touchUpdate(e){
+    if(!active||active.touch==null)return;
+    const pen=Array.from(e.changedTouches).find(t=>t.identifier===active.touch);
+    if(!pen)return;
+    stop(e);
+    if(e.type==='touchmove')add(pen);
+    else end();
+  }
+  for(const type of ['touchmove','touchend','touchcancel'])window.addEventListener(type,touchUpdate,capture);
+  function blockPenClick(e){
+    if(!enabled||toggle.contains(e.target))return;
+    if(e.pointerType==='pen'||(lastPen && (!e.pointerType || e.pointerType==='mouse') && performance.now()-lastPen.t<650 &&
+      Math.hypot(e.clientX-lastPen.x,e.clientY-lastPen.y)<30))stop(e);
+  }
+  window.addEventListener('click',blockPenClick,capture);
+  window.addEventListener('contextmenu',blockPenClick,capture);
+  window.addEventListener('dragstart',e=>{if(active)stop(e)},capture);
+  for(const type of ['resize','blur','pagehide','orientationchange'])window.addEventListener(type,clear);
+  window.addEventListener('scroll',()=>{if(!active && strokes.length)clear()},{passive:true});
+  document.addEventListener('visibilitychange',clear);
 })();
 </script>
 </body>
