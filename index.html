@@ -3,6 +3,18 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"/>
+<script>
+// 브라우저의 위치 복원과 본문의 장 이동이 동시에 실행되지 않게 합니다.
+if ('scrollRestoration' in history) history.scrollRestoration='manual';
+const firstTarget=(()=>{
+  const id=location.hash.slice(1);
+  if(!/^[\w-]+$/.test(id))return '';
+  const nav=performance.getEntriesByType('navigation')[0];
+  // 주소로 전달된 장은 한 번만 엽니다. 이전 버전에서 남은 장도 새로고침 시 초기화합니다.
+  try { history.replaceState(history.state,'',location.href.split('#')[0]); } catch(_) {}
+  return nav && nav.type==='reload' ? '' : id;
+})();
+</script>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <meta content="KIT 글로벌K뷰티학과 동문의 밤 · 숭실대학교 배원규 교수와 함께 고기능성 원료의 개발부터 피부 전달 기술까지 살펴봅니다." name="description"/>
 <meta content="website" property="og:type"/>
@@ -1395,7 +1407,7 @@ img[data-panel="tissue"]{--ratio:2.46;object-position:0% 50%}
 <button class="z" data-z="1">100%</button>
 <button class="z" data-z="1.15">115%</button>
 <button class="z" data-z="1.3">130%</button>
-<input id="q" placeholder="제목·내용 검색 (예: CPSR, 살리실릭, BBB)"/>
+<input id="q" autocomplete="off" placeholder="제목·내용 검색 (예: CPSR, 살리실릭, BBB)"/>
 <span id="tot"></span>
 </div><div id="modelegend" style="font-size:11.5px;color:var(--sub);margin:8px 0 2px;padding:10px 14px;border:1px solid var(--hair);background:var(--card);border-radius:6px;line-height:1.7">60분 체계: A = 핵심 발표 · B = 시간 여유 시 · C = 부록/Q&amp;A  |  30분 체계: <span class="g30 g30S">S 사수</span> <span class="g30 g30A">A 중요</span> <span class="g30 g30B">B 선택</span> <span class="g30 g30C">C Backup</span>  | 단축키　7 전문가 초안 · 6 기존 60분 · 3 기존 30분</div>
 <p class="hint">16:9 대형 화면용입니다. <b>S</b> 대본 팝업 · <b>P</b> 발표 모드 · <b>J / K</b> 다음·이전 항목 · <b>/</b> 검색 · <b>N</b> 스크립트 전체 · <b>T</b> 목차 · <b>W</b> 내부 노트 숨김 · <b>6</b> 60분 A+B · <b>3</b> 30분 S+A · <b>7</b> 전문가 초안 · 같은 HTML에서 발표 구성을 즉시 전환할 수 있습니다.</p>
@@ -4800,30 +4812,36 @@ document.querySelectorAll('section.part').forEach(sec=>{
 toc.innerHTML=html;
 toc.addEventListener('click',e=>{
   const a=e.target.closest('a'); if(!a)return;
-  const id=a.dataset.open;
-  if(id){const d=document.getElementById(id); if(d&&!revealAppendix(d)){d.classList.remove('hide');d.open=true;
-    const sec=d.closest('section.part'); if(sec) sec.style.display='';}}
-  else{const sid=(a.getAttribute('href')||'').slice(1); const sec=document.getElementById(sid);
-    if(sec&&!revealAppendix(sec)&&sec.style.display==='none'){[...sec.querySelectorAll('details.item')].forEach(d=>d.classList.remove('hide')); sec.style.display='';}}
+  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();
+  const id=a.getAttribute('href').slice(1);
+  const sec=document.getElementById(id);
+  if(sec&&sec.matches('section.part')&&sec.style.display==='none'){
+    sec.querySelectorAll('details.item').forEach(d=>d.classList.remove('hide'));
+    sec.style.display='';
+  }
+  openTarget(id,'smooth');
   toc.classList.remove('on');bt.classList.remove('on');
 });
-// deep link
-function openHash(){
-  let h='';
-  try{ h=(location.hash||'').slice(1); }catch(e){ return; }
-  if(!h)return;
-  const el=document.getElementById(h);
-  if(revealAppendix(el)){el.scrollIntoView();return;}
-  if(el&&el.tagName==='DETAILS'){el.classList.remove('hide');el.open=true;el.scrollIntoView();}
+// 장을 열고 닫는 동작은 주소를 바꾸지 않습니다.
+function openTarget(id,behavior){
+  const el=document.getElementById(id);
+  if(!el)return;
+  if(!revealAppendix(el)&&el.matches('details.item')){
+    el.classList.remove('hide');
+    el.open=true;
+    const sec=el.closest('section.part');
+    if(sec)sec.style.display='';
+  }
+  el.scrollIntoView({block:'start',behavior});
 }
-window.addEventListener('hashchange',openHash);
-// 딥링크: 샌드박스(iframe·srcdoc)에서는 history API가 차단되므로 조용히 건너뜀
-let hashOK=true;
-try{ history.replaceState(null,'',location.hash||''); }catch(e){ hashOK=false; }
-items.forEach(d=>d.addEventListener('toggle',()=>{
-  if(!hashOK||!d.open)return;
-  try{ history.replaceState(null,'','#'+d.id); }catch(e){ hashOK=false; }
-}));
+window.addEventListener('hashchange',()=>{
+  const id=location.hash.slice(1);
+  if(!document.getElementById(id))return;
+  try { history.replaceState(history.state,'',location.href.split('#')[0]); } catch(_) {}
+  openTarget(id,'instant');
+});
+if(firstTarget)document.addEventListener('DOMContentLoaded',()=>openTarget(firstTarget,'instant'),{once:true});
 // progress
 function upd(){const h=document.documentElement;prog.style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%';}
 window.addEventListener('scroll',upd);
@@ -4924,7 +4942,7 @@ document.addEventListener('keydown',e=>{
 //       클릭하면 그 상자만 그 자리에서 펼쳐지고, 화면은 움직이지 않습니다.
 // 항목 번호 자동 재계산 — 항목을 추가/삭제해도 순번이 유지됩니다
 (function(){items.forEach((d,i)=>{const x=d.querySelector(".ix"); if(x)x.textContent=String(i+1).padStart(2,"0");});})();
-apply(); openHash(); upd(); markToc();
+apply(); upd(); markToc();
 /* ===================== v10 · 초안 표시 레이어 ===================== */
 (function(){
   document.body.classList.add('draft');
@@ -4995,7 +5013,7 @@ document.addEventListener('keydown',function(e){
 /* =====================================================================
    배포할 때 DOC_VERSION과 DOC_DATE를 갱신합니다. 최종본에서는 DOC_VERSION을 0으로 설정합니다.
    ===================================================================== */
-var DOC_VERSION = 14;
+var DOC_VERSION = 15;
 var DOC_DATE = '2026-12-20';
 (function(){
   const chip=document.getElementById('verchip'), btn=document.getElementById('pace-toggle');
