@@ -1025,22 +1025,28 @@ details.script .sc-pop:hover{background:var(--slate)}
 <style id="kit-pencil-style">
 #kit-laser{position:absolute;top:0;left:0;max-width:none;max-height:none;pointer-events:none;z-index:10005;display:block}
 #kit-laser[hidden]{display:none}
-#kit-pen-switch{position:fixed;z-index:103;top:60px;right:0;width:132px;height:44px;
+body.has-pen{--pen-tools:242px}
+#kit-pen-tools{position:fixed;display:flex;z-index:103;top:60px;right:0;width:var(--pen-tools);height:44px;background:var(--card)}
+#kit-pen-tools button{flex:1 1 auto;height:44px;padding:0 8px;
  display:flex;align-items:center;justify-content:center;gap:7px;border:solid var(--hair);border-width:0 0 1px 1px;
  color:var(--navy);background:var(--card);font:700 13px/1 -apple-system,sans-serif;cursor:pointer;white-space:nowrap;
  touch-action:manipulation;-webkit-user-select:none;user-select:none}
 #kit-pen-switch::before{content:"";width:10px;height:10px;border-radius:50%;background:#a3a7ae}
 #kit-pen-switch[aria-pressed=true]::before{background:#f52232;box-shadow:0 0 0 3px #fde2e3}
 #kit-pen-switch span{font-weight:500;font-size:12px;color:var(--slate)}
-body.present #kit-pen-switch{top:0}
-body.has-pen #qrail{right:132px;height:44px;align-items:center;padding-inline:8px}
+#kit-pen-tools #kit-pen-reset{font-size:12px;color:var(--slate);gap:5px;min-width:110px}
+#kit-pen-tools #kit-pen-reset.done{color:#125d51;background:#e5f1ec}
+#kit-pen-tools button:active{background:var(--sandl)}
+body.present #kit-pen-tools{top:0}
+body.has-pen #qrail{right:var(--pen-tools);height:44px;align-items:center;padding-inline:8px}
 body.has-pen #qrail a{padding:11px 12px}
 body.has-pen #top{min-width:0;gap:10px;padding-inline:16px}
 body.has-pen #top button{min-height:40px}
 body.has-pen #top .t{min-width:0}
 body.has-pen.present #prog{top:0}
-body.pen-contact,body.pen-contact *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-@media print{#kit-laser,#kit-pen-switch{display:none!important}}
+#kit-laser{contain:strict}
+@media(min-width:1200px){body.has-pen #qrail a{padding-inline:6px}}
+@media print{#kit-laser,#kit-pen-tools{display:none!important}}
 </style>
 <style id="kit-detail">
 /* 각 장 아래 상세 자료 — 화면은 한 문장과 사진, 근거와 표는 여기에 */
@@ -5117,7 +5123,7 @@ document.addEventListener('keydown',function(e){
 /* =====================================================================
    배포할 때 DOC_VERSION과 DOC_DATE를 갱신합니다. 최종본에서는 DOC_VERSION을 0으로 설정합니다.
    ===================================================================== */
-var DOC_VERSION = 18;
+var DOC_VERSION = 19;
 var DOC_DATE = '2026-12-20';
 (function(){
   const chip=document.getElementById('verchip'), btn=document.getElementById('pace-toggle');
@@ -5809,9 +5815,28 @@ var DOC_DATE = '2026-12-20';
   canvas.id='kit-laser';
   canvas.hidden=true;
   canvas.setAttribute('aria-hidden','true');
-  document.body.append(toggle,canvas);
+  const tools=document.createElement('div'), reset=document.createElement('button');
+  tools.id='kit-pen-tools';
+  reset.type='button';
+  reset.id='kit-pen-reset';
+  reset.title='레이저 잔상과 펜 입력을 지우고 그리기 메모리를 비웁니다.';
+  reset.setAttribute('aria-label','펜 레이저 메모리 초기화');
+  reset.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7"/></svg><span role="status">메모리 초기화</span>';
+  tools.append(toggle,reset);
+  document.body.append(tools,canvas);
   document.body.classList.add('has-pen');
   const ctx=canvas.getContext('2d');
+  let dirty=null, resetMessage=0;
+  reset.addEventListener('click',()=>{
+    release();
+    reset.classList.add('done');
+    reset.lastElementChild.textContent='초기화 완료';
+    clearTimeout(resetMessage);
+    resetMessage=setTimeout(()=>{
+      reset.classList.remove('done');
+      reset.lastElementChild.textContent='메모리 초기화';
+    },1200);
+  });
   const lifetime=1200, key='kit-lecture:pen-laser';
   let enabled=true, active=null, strokes=[], raf=0, ratio=1, lastPen=null;
   try{enabled=localStorage.getItem(key)!=='off'}catch(_){}
@@ -5822,7 +5847,7 @@ var DOC_DATE = '2026-12-20';
   sync();
   toggle.addEventListener('click',()=>{
     enabled=!enabled;
-    clear();
+    release();
     sync();
     try{localStorage.setItem(key,enabled?'on':'off')}catch(_){}
   });
@@ -5833,7 +5858,19 @@ var DOC_DATE = '2026-12-20';
     lastPen=null;
     strokes=[];
     canvas.hidden=true;
-    document.body.classList.remove('pen-contact');
+    erase();
+  }
+  function erase(){
+    if(!dirty)return;
+    ctx.clearRect(dirty.left-24,dirty.top-24,dirty.right-dirty.left+48,dirty.bottom-dirty.top+48);
+    dirty=null;
+  }
+  function release(){
+    clear();
+    // Discard the backing store, without reloading the lecture or changing zoom.
+    canvas.width=canvas.height=1;
+    canvas.style.width=canvas.style.height='1px';
+    canvas.style.left=canvas.style.top='0';
   }
   // Use document coordinates for the overlay and both stylus APIs.
   // clientX/Y and fixed positioning can use different origins on pinch-zoomed Safari.
@@ -5845,7 +5882,7 @@ var DOC_DATE = '2026-12-20';
     scale=viewport?viewport.scale||1:1;
     const w=viewport?viewport.width:innerWidth,h=viewport?viewport.height:innerHeight;
     const screenW=w*scale,screenH=h*scale;
-    ratio=Math.min(2,window.devicePixelRatio||1,Math.sqrt(5000000/(screenW*screenH)));
+    ratio=Math.min(1.5,window.devicePixelRatio||1,Math.sqrt(2600000/(screenW*screenH)));
     const width=Math.max(1,Math.round(screenW*ratio)),height=Math.max(1,Math.round(screenH*ratio));
     if(canvas.width!==width||canvas.height!==height){
       canvas.width=width;canvas.height=height;
@@ -5856,38 +5893,61 @@ var DOC_DATE = '2026-12-20';
     ctx.lineCap=ctx.lineJoin='round';
   }
   function schedule(){if(!raf)raf=requestAnimationFrame(paint)}
+  // A contact never inherits a point from the previous contact. Lost samples
+  // cannot describe a curve, so restart instead of drawing a long chord.
   function add(p){
     const now=performance.now(), pts=active.points, prev=pts[pts.length-1];
-    const point={x:(p.pageX-originX)*scale,y:(p.pageY-originY)*scale,t:now};
+    const x=(p.pageX-originX)*scale, y=(p.pageY-originY)*scale;
+    if(!Number.isFinite(x)||!Number.isFinite(y))return;
     lastPen={x:p.clientX,y:p.clientY,t:now};
     if(prev){
-      const dist=Math.hypot(point.x-prev.x,point.y-prev.y);
-      if(dist<0.35)return;
-      // A stationary hold should not age the start of the next movement.
-      if(now-prev.t>65)pts.push({x:prev.x,y:prev.y,t:now-16});
+      const dist=Math.hypot(x-prev.x,y-prev.y), gap=now-prev.t;
+      if(dist<.45)return;
+      if((pts.length===1&&dist>32)||dist>100||(gap>75&&dist>16)){
+        if(pts.length>1){
+          active.lifted=now;
+          active={...active,points:[],lifted:0};
+          strokes.push(active);
+        }else pts.length=0;
+      }else if(gap>65){
+        pts.push({x:prev.x,y:prev.y,t:now-16});
+      }
     }
-    pts.push(point);
+    active.points.push({x,y,t:now});
+    if(active.points.length>384)active.points.splice(0,32);
+    if(strokes.length>32)strokes.shift();
     schedule();
   }
   function begin(p,pointer,touch){
     if(active)end();
     if(!strokes.length)prepare();
-    active={pointer,touch,points:[],lifted:0};
+    active={pointer,touch,points:[],lifted:0,pending:null,started:performance.now(),pointerAt:0};
     strokes.push(active);
-    document.body.classList.add('pen-contact');
     add(p);
   }
   function end(){
     if(!active)return;
+    flushTouch();
     const now=performance.now();
     active.lifted=now;
     if(lastPen)lastPen.t=now;
     active=null;
-    document.body.classList.remove('pen-contact');
     schedule();
   }
-  // Nested, continuous strokes approximate a soft brush in WebKit without
-  // Canvas filters. Older samples receive only the broad, translucent layers.
+  // Safari can deliver both streams for a single Pencil contact. Keep the
+  // coalesced pointer samples and use the touch stream only as a fallback.
+  function flushTouch(){
+    if(!active||!active.pending)return;
+    const point=active.pending;
+    active.pending=null;
+    add(point);
+  }
+  function pairedStart(p){
+    return active&&lastPen&&performance.now()-active.started<60&&
+      Math.hypot(p.clientX-lastPen.x,p.clientY-lastPen.y)*scale<20;
+  }
+  // Reuse one curve per layer. Interpolating the midpoints rounds corners
+  // while the last curve ends exactly at the current nib.
   function trace(pts,now){
     let i=1;
     function layer(age,width,opacity,color){
@@ -5898,28 +5958,41 @@ var DOC_DATE = '2026-12-20';
       const k=Math.max(0,(cutoff-a.t)/Math.max(.01,b.t-a.t));
       ctx.beginPath();
       ctx.moveTo(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k);
-      for(let j=i;j<pts.length;j++)ctx.lineTo(pts[j].x,pts[j].y);
+      for(let j=i;j<pts.length-1;j++){
+        const p=pts[j],q=pts[j+1];
+        ctx.quadraticCurveTo(p.x,p.y,(p.x+q.x)*.5,(p.y+q.y)*.5);
+      }
+      const tip=pts[pts.length-1];
+      ctx.lineTo(tip.x,tip.y);
       ctx.lineWidth=width;
       ctx.globalAlpha=opacity;
       ctx.strokeStyle=color;
       ctx.stroke();
     }
-    for(let n=0;n<40;n++){
-      const v=n/39;
-      layer(1-.89*v, 3.7+24*Math.pow(1-v,3.5),.006+.176*Math.pow(v,1.85),'#ff0719');
+    for(let n=0;n<10;n++){
+      const v=n/9;
+      layer(1-.89*v,3.7+24*Math.pow(1-v,3.5),.024+.51*Math.pow(v,1.65),'#ff0719');
     }
     layer(.11,2.2,.28,'#ff9581');
     layer(.06,1.5,.36,'#ffd5b8');
   }
   function paint(){
+    flushTouch();
     raf=0;
     const now=performance.now();
-    ctx.clearRect(0,0,canvas.width/ratio+2,canvas.height/ratio+2);
+    erase();
     let moving=false;
     strokes=strokes.filter(s=>{
       const pts=s.points;
-      while(pts.length>1&&now-pts[1].t>=lifetime)pts.shift();
-      if(s.lifted && now-s.lifted>=200 && pts.length===1)return false;
+      let first=0;
+      while(first+1<pts.length&&now-pts[first+1].t>=lifetime)first++;
+      if(first)pts.splice(0,first);
+      if(!pts.length||(s.lifted&&now-s.lifted>=200&&pts.length===1))return false;
+      for(const p of pts){
+        if(!dirty)dirty={left:p.x,right:p.x,top:p.y,bottom:p.y};
+        dirty.left=Math.min(dirty.left,p.x);dirty.right=Math.max(dirty.right,p.x);
+        dirty.top=Math.min(dirty.top,p.y);dirty.bottom=Math.max(dirty.bottom,p.y);
+      }
       if(pts.length>1){trace(pts,now);moving=true}
       return true;
     });
@@ -5940,7 +6013,7 @@ var DOC_DATE = '2026-12-20';
       if(s.lifted)moving=true;
     }
     ctx.globalAlpha=1;
-    canvas.hidden=!strokes.length;
+    if(canvas.hidden!==!strokes.length)canvas.hidden=!strokes.length;
     if(moving)schedule();
   }
   const capture={capture:true,passive:false};
@@ -5949,31 +6022,39 @@ var DOC_DATE = '2026-12-20';
     e.stopImmediatePropagation();
   }
   window.addEventListener('pointerdown',e=>{
-    if(!enabled||toggle.contains(e.target))return;
+    if(!enabled||tools.contains(e.target))return;
     if(e.pointerType!=='pen'){if(e.pointerType==='touch')lastPen=null;return}
     stop(e);
-    if(active && active.touch!=null && active.pointer==null){active.pointer=e.pointerId;return}
+    if(active&&active.touch!=null&&active.pointer==null&&pairedStart(e)){active.pointer=e.pointerId;return}
     begin(e,e.pointerId,null);
   },capture);
   window.addEventListener('pointermove',e=>{
     if(!active||e.pointerId!==active.pointer||e.pointerType!=='pen')return;
     stop(e);
-    if(active.touch!=null)return;
-    const samples=e.getCoalescedEvents?e.getCoalescedEvents():[];
-    for(const point of samples)add(point);
+    active.pointerAt=performance.now();
+    active.pending=null;
+    const samples=e.getCoalescedEvents?.()||[];
+    for(const point of samples){
+      if(point.buttons===0&&point.pressure===0)continue;
+      add(point);
+    }
     add(e);
   },capture);
   function pointerEnd(e){
     if(!active||e.pointerId!==active.pointer||e.pointerType!=='pen')return;
     stop(e);
-    if(active.touch==null)end();
+    if(e.type==='pointercancel'&&active.touch!=null){
+      active.pointer=null;
+      return;
+    }
+    end();
   }
   window.addEventListener('pointerup',pointerEnd,capture);
   window.addEventListener('pointercancel',pointerEnd,capture);
   // Safari can fire both event families. Cancel the stylus touch, never a
   // finger gesture. Native pan/zoom stays enabled even when the pen is on.
   window.addEventListener('touchstart',e=>{
-    if(!enabled||toggle.contains(e.target))return;
+    if(!enabled||tools.contains(e.target))return;
     const changed=Array.from(e.changedTouches);
     const stylus=changed.find(t=>t.touchType==='stylus');
     const paired=active&&active.pointer!=null&&active.touch==null&&lastPen &&
@@ -5981,7 +6062,7 @@ var DOC_DATE = '2026-12-20';
     const t=stylus||paired;
     if(!t){lastPen=null;return}
     stop(e);
-    if(active&&active.pointer!=null&&active.touch==null)active.touch=t.identifier;
+    if(active&&active.pointer!=null&&active.touch==null&&pairedStart(t))active.touch=t.identifier;
     else begin(t,null,t.identifier);
   },capture);
   function touchUpdate(e){
@@ -5989,12 +6070,16 @@ var DOC_DATE = '2026-12-20';
     const pen=Array.from(e.changedTouches).find(t=>t.identifier===active.touch);
     if(!pen)return;
     stop(e);
-    if(e.type==='touchmove')add(pen);
-    else end();
+    if(e.type!=='touchmove'){end();return}
+    if(active.pointer==null){add(pen);return}
+    if(active.pointerAt&&performance.now()-active.pointerAt<32)return;
+    // Let any higher-resolution pointer data for this frame arrive first.
+    active.pending={pageX:pen.pageX,pageY:pen.pageY,clientX:pen.clientX,clientY:pen.clientY};
+    schedule();
   }
   for(const type of ['touchmove','touchend','touchcancel'])window.addEventListener(type,touchUpdate,capture);
   function blockPenClick(e){
-    if(!enabled||toggle.contains(e.target))return;
+    if(!enabled||tools.contains(e.target))return;
     if(e.pointerType==='pen'||(lastPen && (!e.pointerType || e.pointerType==='mouse') && performance.now()-lastPen.t<650 &&
       Math.hypot(e.clientX-lastPen.x,e.clientY-lastPen.y)<30))stop(e);
   }
@@ -6012,7 +6097,7 @@ var DOC_DATE = '2026-12-20';
     viewport.addEventListener('scroll',viewportChanged,{passive:true});
     viewport.addEventListener('resize',viewportChanged,{passive:true});
   }
-  document.addEventListener('visibilitychange',clear);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
 })();
 </script>
 </body>
