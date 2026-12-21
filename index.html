@@ -5130,7 +5130,7 @@ Before the science and regulation, remember three decisions BAE LAB made at the 
     // Use the same centered page width for every slide, including photo galleries.
     if(w<768){m.style.zoom=user;m.style.setProperty('--vp',ht/user+'px');return;}
     document.body.style.minWidth='0';document.getElementById('top').style.minWidth='0';
-    var z=(w * 0.60 / 1200) * user; // 본문 60%, 좌우 각 20%
+    var z=(w * 0.70 / 1200) * user; // 본문 70%, 좌우 각 15%
     m.style.zoom=z;m.style.setProperty('--vp',ht/z+'px');m.style.setProperty('--hd',100/z+'px');
   }
   window.fitScreen=function(z){if(z)user=z;fit();};
@@ -5517,7 +5517,7 @@ document.addEventListener('keydown',function(e){
 /* =====================================================================
    배포할 때 DOC_VERSION과 DOC_DATE를 갱신합니다. 최종본에서는 DOC_VERSION을 0으로 설정합니다.
    ===================================================================== */
-var DOC_VERSION = 30;
+var DOC_VERSION = 31;
 var DOC_DATE = '2026-12-21';
 (function(){
   const chip=document.getElementById('verchip'), btn=document.getElementById('pace-toggle');
