@@ -1194,6 +1194,7 @@ section.part{border-top:none;margin-top:56px;padding-top:0}
 .part .chapter-head .pcount{position:absolute;top:23px;right:32px;color:#e4eaf0;font-size:15px;letter-spacing:0}
 .part .group-head{display:flex;align-items:center;gap:20px;margin:28px 0 12px;color:var(--navy);font-size:21px;font-weight:700;letter-spacing:-.03em}
 .group-head:after{content:"";height:1px;background:#cdbca3;flex:1}
+.group-head mark{color:inherit;white-space:nowrap;padding:0 .16em;background:linear-gradient(178deg,transparent 12%,#fff360 15%,#ffed43 87%,transparent 91%);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body #qrail a,body.has-pen #qrail a{font-variant-numeric:tabular-nums;letter-spacing:0;padding-inline:clamp(7px,.7vw,13px);flex:1 0 auto;text-align:center}
 #qrail a .qt{color:var(--slate);font-weight:600;margin-left:5px}
 #qrail a.cur{background:var(--navy);color:#ecd7b6}
@@ -5085,7 +5086,14 @@ function updateGroups(){
     visible.forEach(({first,name})=>{
       const label=document.createElement('h3');
       label.className='group-head';
-      label.textContent=name;
+      const model=name.match(/마우스 (?:창상|모발) 모델$/);
+      if(model){
+        const title=document.createElement('span');
+        const mark=document.createElement('mark');
+        mark.textContent=model[0];
+        title.append(name.slice(0,model.index),mark);
+        label.append(title);
+      }else label.textContent=name;
       if(first.id==='mj-origin'){
         label.classList.add('intro29');
         const strong=document.createElement('strong');
@@ -5409,7 +5417,7 @@ document.addEventListener('keydown',function(e){
 /* =====================================================================
    배포할 때 DOC_VERSION과 DOC_DATE를 갱신합니다. 최종본에서는 DOC_VERSION을 0으로 설정합니다.
    ===================================================================== */
-var DOC_VERSION = 34;
+var DOC_VERSION = 35;
 var DOC_DATE = '2026-12-21';
 (function(){
   const chip=document.getElementById('verchip'), btn=document.getElementById('pace-toggle');
